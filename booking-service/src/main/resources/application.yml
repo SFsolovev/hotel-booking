@@ -1,0 +1,73 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: booking-service
+  datasource:
+    url: jdbc:h2:mem:bookingdb;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:hotel-booking-demo-secret-key-change-me-0123456789}
+    ttl: PT1H
+
+hotel:
+  base-url: http://hotel-service   # имя сервиса в Eureka
+  connect-timeout-ms: 2000
+  read-timeout-ms: 3000
+
+# Устойчивость вызовов Hotel Service: 3 попытки с паузой 200 мс -> 400 мс,
+# 409 (номер занят) и прочие 4xx не повторяются. Circuit breaker размыкается при 50% ошибок.
+resilience4j:
+  retry:
+    instances:
+      hotel:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+        ignore-exceptions:
+          - com.example.booking.exception.RoomUnavailableException
+          - org.springframework.web.client.HttpClientErrorException
+  circuitbreaker:
+    instances:
+      hotel:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 2
+        ignore-exceptions:
+          - com.example.booking.exception.RoomUnavailableException
+          - org.springframework.web.client.HttpClientErrorException
+
+app:
+  seed:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}] [bookingId=%X{bookingId:-}]"
